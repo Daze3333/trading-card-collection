@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>球星卡收藏管理</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- 头部导航 -->
+        <header class="header">
+            <div class="header-left">
+                <button class="menu-toggle" onclick="toggleSidebar()" aria-label="打开筛选">
+                    <i class="fas fa-bars"></i>
+                </button>
+                <div class="logo">
+                    <i class="fas fa-id-card"></i>
+                    <h1>球星卡收藏</h1>
+                </div>
+            </div>
+            <div class="header-stats">
+                <div class="stat-item">
+                    <span class="stat-value" id="totalCards">0</span>
+                    <span class="stat-label">收藏</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="totalValue">¥0</span>
+                    <span class="stat-label">价值</span>
+                </div>
+            </div>
+            <button class="btn btn-primary btn-add" onclick="openModal()">
+                <i class="fas fa-plus"></i> <span class="btn-text">添加</span>
+            </button>
+            <div class="header-right">
+                <div class="sync-indicator sync-local" id="syncIndicator">
+                    <i class="fas fa-database"></i> 本地模式
+                </div>
+                <button class="btn btn-secondary btn-sm" id="authBtn" onclick="openAuthModal()">
+                    <i class="fas fa-sign-in-alt"></i> <span class="btn-text">登录</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- 移动端遮罩层 -->
+        <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+
+        <!-- 侧边栏筛选 -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h3><i class="fas fa-filter"></i> 筛选条件</h3>
+                <button class="close-sidebar" onclick="toggleSidebar()" aria-label="关闭筛选">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+             <div class="filter-section">
+                <div class="filter-group">
+                    <label>搜索</label>
+                    <div class="search-box">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="searchInput" placeholder="搜索球员、球队...">
+                    </div>
+                </div>
+
+                <div class="filter-group">
+                    <label>运动项目</label>
+                    <select id="sportFilter">
+                        <option value="">全部</option>
+                        <option value="basketball">篮球</option>
+                        <option value="football">足球</option>
+                        <option value="baseball">棒球</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>年份</label>
+                    <select id="yearFilter">
+                        <option value="">全部</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>系列</label>
+                    <select id="seriesFilter">
+                        <option value="">全部</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>球队</label>
+                    <select id="teamFilter">
+                        <option value="">全部</option>
+                    </select>
+                </div>
+
+
+                <button class="btn btn-secondary" onclick="clearFilters()">
+                    <i class="fas fa-undo"></i> 清除筛选
+                </button>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <div class="toolbar">
+                <div class="view-toggle">
+                    <button class="view-btn active" data-view="grid" onclick="switchView('grid')">
+                        <i class="fas fa-th"></i>
+                    </button>
+                    <button class="view-btn" data-view="list" onclick="switchView('list')">
+                        <i class="fas fa-list"></i>
+                    </button>
+                </div>
+                <div class="sort-options">
+                    <label>排序：</label>
+                    <select id="sortBy" onchange="sortCards()">
+                        <option value="date-desc">最新添加</option>
+                        <option value="date-asc">最早添加</option>
+                        <option value="value-desc">价值从高到低</option>
+                        <option value="value-asc">价值从低到高</option>
+                        <option value="year-desc">年份从新到旧</option>
+                        <option value="year-asc">年份从旧到新</option>
+                        <option value="name-asc">球员姓名 A-Z</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="cards-container" id="cardsContainer">
+                <!-- 卡片将在这里动态生成 -->
+            </div>
+
+            <div class="empty-state" id="emptyState" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>暂无卡片记录</p>
+                <button class="btn btn-primary" onclick="openModal()">添加第一张卡片</button>
+            </div>
+        </main>
+    </div>
+
+    <!-- 添加/编辑卡片模态框 -->
+    <div class="modal" id="cardModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">添加卡片</h2>
+                <button class="close-btn" onclick="closeModal()">&times;</button>
+            </div>
+            <form id="cardForm" onsubmit="saveCard(event)">
+                <input type="hidden" id="cardId">
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>球员姓名 <span class="required">*</span></label>
+                        <input type="text" id="playerName" required placeholder="例如：勒布朗·詹姆斯">
+                    </div>
+                    <div class="form-group">
+                        <label>运动项目 <span class="required">*</span></label>
+                        <select id="sport" required>
+                            <option value="">请选择</option>
+                            <option value="basketball">篮球</option>
+                            <option value="football">足球</option>
+                            <option value="baseball">棒球</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>球队 <span class="required">*</span></label>
+                        <input type="text" id="team" required placeholder="例如：洛杉矶湖人">
+                    </div>
+                    <div class="form-group">
+                        <label>年份 <span class="required">*</span></label>
+                        <input type="number" id="year" required min="1900" max="2099" placeholder="例如：2023">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>系列 <span class="required">*</span></label>
+                        <input type="text" id="series" required placeholder="例如：Prizm, Select, Topps Chrome">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>限量编号</label>
+                        <select id="limitedNumber">
+                            <option value="">无</option>
+                            <option value="/10">/10</option>
+                            <option value="/25">/25</option>
+                            <option value="/49">/49</option>
+                            <option value="/99">/99</option>
+                            <option value="/199">/199</option>
+                            <option value="/299">/299</option>
+                            <option value="大比例">大比例</option>
+                            <option value="1/1">1/1</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>卡片编号</label>
+                        <input type="text" id="cardNumber" placeholder="例如：#101">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>入手价格 (¥)</label>
+                        <input type="number" id="purchasePrice" min="0" step="0.01" placeholder="0.00">
+                    </div>
+                    <div class="form-group">
+                        <label>当前估值 (¥)</label>
+                        <input type="number" id="currentValue" min="0" step="0.01" placeholder="0.00">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>备注</label>
+                    <textarea id="notes" rows="3" placeholder="其他备注信息..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>卡片图片</label>
+                    <div class="image-upload">
+                        <div class="upload-area" onclick="document.getElementById('cardImage').click()">
+                            <i class="fas fa-cloud-upload-alt"></i>
+                            <p>点击上传图片</p>
+                            <small>支持 JPG, PNG 格式</small>
+                        </div>
+                        <input type="file" id="cardImage" accept="image/*" onchange="previewImage(event)">
+                        <div class="image-preview" id="imagePreview"></div>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 卡片详情模态框 -->
+    <div class="modal" id="detailModal">
+        <div class="modal-content modal-large">
+            <div class="modal-header">
+                <h2>卡片详情</h2>
+                <button class="close-btn" onclick="closeDetailModal()">&times;</button>
+            </div>
+            <div class="detail-content" id="detailContent">
+                <!-- 详情内容动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 登录/注册模态框 -->
+    <div class="modal" id="authModal">
+        <div class="modal-content modal-auth">
+            <div class="modal-header">
+                <h2>账号登录</h2>
+                <button class="close-btn" onclick="closeAuthModal()">&times;</button>
+            </div>
+            <div class="auth-tabs">
+                <button class="auth-tab active" id="loginTab" onclick="switchAuthTab('login')">登录</button>
+                <button class="auth-tab" id="registerTab" onclick="switchAuthTab('register')">注册</button>
+            </div>
+
+            <!-- 登录面板 -->
+            <div class="auth-panel" id="loginPanel">
+                <form id="loginForm" onsubmit="event.preventDefault(); handleLogin(
+                    document.getElementById('loginEmail').value,
+                    document.getElementById('loginPassword').value
+                )">
+                    <div class="form-group">
+                        <label>邮箱</label>
+                        <input type="email" id="loginEmail" required placeholder="your@email.com">
+                    </div>
+                    <div class="form-group">
+                        <label>密码</label>
+                        <input type="password" id="loginPassword" required placeholder="输入密码">
+                    </div>
+                    <div class="auth-error" id="loginError"></div>
+                    <button type="submit" class="btn btn-primary btn-full" id="loginBtn">登录</button>
+                </form>
+            </div>
+
+            <!-- 注册面板 -->
+            <div class="auth-panel" id="registerPanel" style="display: none;">
+                <form id="registerForm" onsubmit="event.preventDefault(); handleRegister(
+                    document.getElementById('regEmail').value,
+                    document.getElementById('regPassword').value,
+                    document.getElementById('regConfirmPassword').value
+                )">
+                    <div class="form-group">
+                        <label>邮箱</label>
+                        <input type="email" id="regEmail" required placeholder="your@email.com">
+                    </div>
+                    <div class="form-group">
+                        <label>密码</label>
+                        <input type="password" id="regPassword" required placeholder="至少 6 位" minlength="6">
+                    </div>
+                    <div class="form-group">
+                        <label>确认密码</label>
+                        <input type="password" id="regConfirmPassword" required placeholder="再次输入密码">
+                    </div>
+                    <div class="auth-error" id="registerError"></div>
+                    <button type="submit" class="btn btn-primary btn-full" id="registerBtn">注册</button>
+                </form>
+            </div>
+
+            <div class="auth-footer">
+                <p><i class="fas fa-shield-alt"></i> 数据加密存储在 Firebase 云端，仅你本人可访问</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="firebase-config.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
