@@ -567,7 +567,11 @@ function openModal(cardId = null) {
             document.getElementById('purchasePrice').value = card.purchasePrice || '';
             document.getElementById('currentValue').value = card.currentValue || '';
             document.getElementById('notes').value = card.notes || '';
-            if (card.image) { currentImage = card.image; showImagePreview(card.image); }
+            if (card.image) { 
+                currentImageCompressed = card.image;
+                currentImageOriginal = card.imageOriginal || card.image;
+                showImagePreview(card.image); 
+            }
         }
     } else {
         title.textContent = '添加卡片';
@@ -585,6 +589,11 @@ async function saveCard(event) {
     event.preventDefault();
 
     const cardId = document.getElementById('cardId').value;
+    
+    // 使用压缩图作为卡片主图（用于列表展示），原图单独存储
+    const imageToSave = currentImageCompressed || currentImageOriginal;
+    const originalImageToSave = currentImageOriginal;
+    
     const cardData = {
         id: cardId || generateId(),
         playerName: document.getElementById('playerName').value.trim(),
@@ -597,7 +606,8 @@ async function saveCard(event) {
         purchasePrice: document.getElementById('purchasePrice').value,
         currentValue: document.getElementById('currentValue').value,
         notes: document.getElementById('notes').value.trim(),
-        image: currentImage,
+        image: imageToSave,           // 压缩图（列表展示用）
+        imageOriginal: originalImageToSave,  // 原图（详情查看用）
         updatedAt: new Date().toISOString()
     };
 
@@ -648,8 +658,10 @@ function showCardDetail(cardId) {
     const profit = currentValue - purchasePrice;
     const profitPercent = purchasePrice > 0 ? ((profit / purchasePrice) * 100).toFixed(1) : 0;
 
-    const imageHtml = card.image
-        ? `<img src="${card.image}" alt="${card.playerName}">`
+    // 详情页显示高清原图，如果没有原图则显示压缩图
+    const detailImage = card.imageOriginal || card.image;
+    const imageHtml = detailImage
+        ? `<img src="${detailImage}" alt="${card.playerName}" class="detail-image-high">`
         : `<div class="placeholder"><i class="fas ${sportIcon}"></i></div>`;
 
     content.innerHTML = `
@@ -694,12 +706,71 @@ function closeDetailModal() {
 }
 
 // ==================== 图片 ====================
+// 存储原图和压缩图
+let currentImageOriginal = null;  // 原图（高清）
+let currentImageCompressed = null; // 压缩图（用于列表展示）
+
 function previewImage(event) {
     const file = event.target.files[0];
     if (!file) return;
+
+    // 先读取原图
     const reader = new FileReader();
-    reader.onload = (e) => { currentImage = e.target.result; showImagePreview(currentImage); };
+    reader.onload = (e) => {
+        currentImageOriginal = e.target.result;
+        
+        // 如果文件大于 500KB，生成压缩图用于展示
+        if (file.size > 500 * 1024) {
+            compressImage(file, 800, 0.7).then(compressedDataUrl => {
+                currentImageCompressed = compressedDataUrl;
+                showImagePreview(currentImageCompressed);
+            }).catch(err => {
+                console.error('图片压缩失败:', err);
+                currentImageCompressed = currentImageOriginal;
+                showImagePreview(currentImageCompressed);
+            });
+        } else {
+            currentImageCompressed = currentImageOriginal;
+            showImagePreview(currentImageCompressed);
+        }
+    };
     reader.readAsDataURL(file);
+}
+
+// 图片压缩函数
+function compressImage(file, maxWidth, quality) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        const reader = new FileReader();
+
+        reader.onload = (e) => {
+            img.src = e.target.result;
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                let width = img.width;
+                let height = img.height;
+
+                // 按比例缩放
+                if (width > maxWidth) {
+                    height = Math.round(height * maxWidth / width);
+                    width = maxWidth;
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, width, height);
+
+                // 转换为 JPEG 并压缩
+                const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                resolve(compressedDataUrl);
+            };
+            img.onerror = reject;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
 }
 
 function showImagePreview(src) {
@@ -709,7 +780,8 @@ function showImagePreview(src) {
 }
 
 function removeImage() {
-    currentImage = null;
+    currentImageOriginal = null;
+    currentImageCompressed = null;
     document.getElementById('cardImage').value = '';
     document.getElementById('imagePreview').innerHTML = '';
     document.getElementById('imagePreview').classList.remove('active');
